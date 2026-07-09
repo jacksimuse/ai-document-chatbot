@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>문서 기반 AI 상담 챗봇</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif;
+    background: #f0f2f5; height: 100vh; display: flex; flex-direction: column;
+  }
+  header {
+    background: linear-gradient(135deg, #1f4e79, #2e75b6);
+    color: #fff; padding: 16px 24px; display: flex; align-items: center; gap: 12px;
+  }
+  header .logo { font-size: 26px; }
+  header h1 { font-size: 17px; }
+  header p { font-size: 12px; opacity: .85; }
+  #status {
+    margin-left: auto; font-size: 12px; background: rgba(255,255,255,.15);
+    padding: 6px 12px; border-radius: 20px;
+  }
+  #chat { flex: 1; overflow-y: auto; padding: 24px; max-width: 860px; width: 100%; margin: 0 auto; }
+  .msg { display: flex; margin-bottom: 16px; }
+  .msg.user { justify-content: flex-end; }
+  .bubble {
+    max-width: 75%; padding: 12px 16px; border-radius: 16px;
+    font-size: 14px; line-height: 1.65; white-space: pre-wrap; word-break: break-word;
+  }
+  .user .bubble { background: #2e75b6; color: #fff; border-bottom-right-radius: 4px; }
+  .bot .bubble { background: #fff; border: 1px solid #e3e6ea; border-bottom-left-radius: 4px; }
+  .sources { margin-top: 10px; border-top: 1px dashed #d6dade; padding-top: 8px; }
+  .sources summary { font-size: 12px; color: #2e75b6; cursor: pointer; font-weight: bold; }
+  .source-item { font-size: 12px; color: #666; margin-top: 6px; padding: 8px; background: #f7f9fb; border-radius: 8px; }
+  .source-item b { color: #1f4e79; }
+  .typing { color: #999; font-style: italic; }
+  footer { background: #fff; border-top: 1px solid #e3e6ea; padding: 14px 24px; }
+  .input-row { max-width: 860px; margin: 0 auto; display: flex; gap: 10px; }
+  #q {
+    flex: 1; padding: 12px 16px; border: 1.5px solid #d6dade; border-radius: 24px;
+    font-size: 14px; font-family: inherit; outline: none;
+  }
+  #q:focus { border-color: #2e75b6; }
+  button {
+    background: #2e75b6; color: #fff; border: none; border-radius: 24px;
+    padding: 12px 24px; font-size: 14px; font-weight: bold; cursor: pointer; font-family: inherit;
+  }
+  button:hover { background: #1f4e79; }
+  button:disabled { background: #b8c4d0; cursor: default; }
+  .chips { max-width: 860px; margin: 8px auto 0; display: flex; gap: 8px; flex-wrap: wrap; }
+  .chip {
+    font-size: 12px; background: #eef3f8; color: #1f4e79; border: 1px solid #d0deea;
+    border-radius: 16px; padding: 6px 12px; cursor: pointer;
+  }
+  .chip:hover { background: #dbe7f2; }
+</style>
+</head>
+<body>
+<header>
+  <span class="logo">🤖</span>
+  <div>
+    <h1>문서 기반 AI 상담 챗봇</h1>
+    <p>업로드된 회사 문서에 근거해서만 답변합니다</p>
+  </div>
+  <span id="status">문서 로딩 중…</span>
+</header>
+
+<div id="chat">
+  <div class="msg bot"><div class="bubble">안녕하세요! 👋 회사 문서 기반 상담 챗봇입니다.
+배송, 반품, 제품 사용법 등 무엇이든 물어보세요. 문서에 근거해서 답변하고, 출처도 함께 보여드립니다.</div></div>
+</div>
+
+<footer>
+  <div class="input-row">
+    <input id="q" placeholder="질문을 입력하세요… (예: 반품은 며칠 안에 가능한가요?)" autocomplete="off">
+    <button id="send">전송</button>
+  </div>
+  <div class="chips">
+    <span class="chip">반품은 며칠 안에 가능한가요?</span>
+    <span class="chip">배송비는 얼마인가요?</span>
+    <span class="chip">A/S 기간이 어떻게 되나요?</span>
+  </div>
+</footer>
+
+<script>
+const chat = document.getElementById('chat');
+const input = document.getElementById('q');
+const sendBtn = document.getElementById('send');
+
+fetch('/api/status').then(r => r.json()).then(d => {
+  document.getElementById('status').textContent = `📚 문서 ${d.documents.length}개 · 청크 ${d.chunks}개`;
+});
+
+function addMsg(role, html) {
+  const div = document.createElement('div');
+  div.className = 'msg ' + role;
+  div.innerHTML = `<div class="bubble">${html}</div>`;
+  chat.appendChild(div);
+  chat.scrollTop = chat.scrollHeight;
+  return div;
+}
+
+const esc = s => s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+
+async function ask() {
+  const q = input.value.trim();
+  if (!q || sendBtn.disabled) return;
+  input.value = '';
+  addMsg('user', esc(q));
+  sendBtn.disabled = true;
+  const typing = addMsg('bot', '<span class="typing">답변 작성 중…</span>');
+
+  try {
+    const res = await fetch('/api/ask', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({question: q}),
+    });
+    const d = await res.json();
+    let html = esc(d.answer);
+    if (d.sources && d.sources.length) {
+      html += `<div class="sources"><details><summary>📎 출처 ${d.sources.length}건 보기</summary>` +
+        d.sources.map(s => `<div class="source-item"><b>${esc(s.source)}</b> (관련도 ${s.score})<br>${esc(s.snippet)}</div>`).join('') +
+        `</details></div>`;
+    }
+    typing.querySelector('.bubble').innerHTML = html;
+  } catch (e) {
+    typing.querySelector('.bubble').innerHTML = '⚠️ 서버 연결에 실패했습니다. 서버가 실행 중인지 확인해 주세요.';
+  }
+  sendBtn.disabled = false;
+  input.focus();
+}
+
+sendBtn.onclick = ask;
+input.addEventListener('keydown', e => { if (e.key === 'Enter') ask(); });
+document.querySelectorAll('.chip').forEach(c =>
+  c.onclick = () => { input.value = c.textContent; ask(); });
+</script>
+</body>
+</html>
