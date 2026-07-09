@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>상담 운영 대시보드</title>
+<style>
+  body { font-family: 'Malgun Gothic', sans-serif; background: #f0f2f5; margin: 0; padding: 24px; }
+  h1 { color: #1f4e79; font-size: 20px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
+  .card { background: #fff; border-radius: 12px; padding: 20px; box-shadow: 0 1px 4px rgba(0,0,0,.08); }
+  .kpi { font-size: 32px; font-weight: bold; color: #1f4e79; }
+  .kpi-label { font-size: 13px; color: #888; margin-bottom: 4px; }
+  h3 { margin: 0 0 12px; font-size: 15px; color: #1f4e79; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  td, th { padding: 8px; border-bottom: 1px solid #eee; text-align: left; }
+  .tag { display: inline-block; background: #eef3f8; color: #1f4e79; border-radius: 12px; padding: 4px 10px; margin: 3px; font-size: 12px; }
+  .fail { color: #c0392b; font-weight: bold; }
+  .ok { color: #27ae60; }
+  .hint { font-size: 12px; color: #888; margin-top: 8px; line-height: 1.6; }
+</style>
+</head>
+<body>
+<h1>📊 상담 운영 대시보드 <small style="color:#888;font-size:13px">자동 갱신 (10초)</small></h1>
+<div class="grid">
+  <div class="card"><div class="kpi-label">총 상담 건수</div><div class="kpi" id="total">-</div></div>
+  <div class="card"><div class="kpi-label">자동 응답률</div><div class="kpi" id="rate">-</div>
+    <div class="hint">챗봇이 문서 근거로 답한 비율. 나머지는 상담원 몫.</div></div>
+  <div class="card"><h3>🔥 자주 묻는 키워드</h3><div id="keywords"></div></div>
+</div>
+<div class="grid" style="margin-top:16px">
+  <div class="card"><h3>⚠️ 미답변 질문 — 문서/FAQ 보강 대상</h3>
+    <table id="unanswered"><tr><th>시각</th><th>질문</th></tr></table>
+    <div class="hint">이 목록의 질문을 문서에 추가하면 응답률이 올라갑니다.</div></div>
+  <div class="card"><h3>🕐 최근 상담 내역</h3>
+    <table id="recent"><tr><th>시각</th><th>질문</th><th>결과</th></tr></table></div>
+</div>
+<script>
+async function load() {
+  const d = await (await fetch('/api/stats')).json();
+  document.getElementById('total').textContent = d.total + '건';
+  document.getElementById('rate').textContent = d.answer_rate + '%';
+  document.getElementById('keywords').innerHTML =
+    d.top_keywords.map(([w, n]) => `<span class="tag">${w} (${n})</span>`).join('') || '데이터 없음';
+  document.getElementById('unanswered').innerHTML = '<tr><th>시각</th><th>질문</th></tr>' +
+    (d.unanswered.map(r => `<tr><td>${r.ts.slice(5,16)}</td><td>${r.question}</td></tr>`).join('') || '<tr><td colspan="2">없음 ✅</td></tr>');
+  document.getElementById('recent').innerHTML = '<tr><th>시각</th><th>질문</th><th>결과</th></tr>' +
+    d.recent.map(r => `<tr><td>${r.ts.slice(5,16)}</td><td>${r.question}</td><td class="${r.answered?'ok':'fail'}">${r.answered?'응답':'미답변'}</td></tr>`).join('');
+}
+load(); setInterval(load, 10000);
+</script>
+</body>
+</html>
